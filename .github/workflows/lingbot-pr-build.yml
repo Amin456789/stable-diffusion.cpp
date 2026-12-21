@@ -1,0 +1,77 @@
+
+name: LingBot PR 2675 - Windows CPU Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout PR 2675
+        uses: actions/checkout@v6
+        with:
+          repository: leejet/stable-diffusion.cpp
+          ref: refs/pull/2675/head
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.15.1
+
+      - name: Build Windows CPU version
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+
+          if (-not $vsPath) {
+            throw "Visual Studio C++ tools not found"
+          }
+
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_CXX_FLAGS='/bigobj' `
+            -DCMAKE_C_COMPILER=cl.exe `
+            -DCMAKE_CXX_COMPILER=cl.exe `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DGGML_NATIVE=OFF `
+            -DSD_BUILD_SHARED_LIBS=ON `
+            -DSD_BUILD_SHARED_GGML_LIB=ON `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DSD_OPENSSL=ON `
+            -DSD_BUILD_BORINGSSL=ON
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build --parallel 4
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Show compiled files
+        shell: pwsh
+        run: |
+          Get-ChildItem build/bin -Recurse -File | Select-Object FullName, Length
+
+      - name: Upload LingBot PR build
+        uses: actions/upload-artifact@v6
+        with:
+          name: LingBot-PR2675-Windows-CPU
+          path: build/bin/**
+          if-no-files-found: error
+          retention-days: 7
