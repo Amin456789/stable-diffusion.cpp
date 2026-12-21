@@ -1,0 +1,31 @@
+
+name: Build LingBot PR (Windows CPU)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download PR source
+        uses: actions/checkout@v6
+        with:
+          repository: githubber-me/stable-diffusion.cpp
+          ref: eef310d
+          submodules: recursive
+
+      - name: Configure CPU build
+        run: cmake -S . -B build -A x64
+
+      - name: Compile
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Upload compiled files
+        uses: actions/upload-artifact@v7
+        with:
+          name: stable-diffusion-lingbot-windows
+          path: build/bin/
+          if-no-files-found: error
+          retention-days: 7
